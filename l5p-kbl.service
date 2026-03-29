@@ -1,0 +1,12 @@
+[Unit]
+Description=Lenovo Legion 5 Pro Keyboard Light Service
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/l5p_kbl_service.py
+WorkingDirectory=/usr/local/bin/
+Restart=on-failure
+User=root
+
+[Install]
+WantedBy=multi-user.target
