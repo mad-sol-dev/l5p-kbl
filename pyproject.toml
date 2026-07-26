@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "l5p-kbl"
+version = "1.0.0"
+description = "Keyboard backlight control for the Lenovo Legion 5 Pro (2021, Gen 6)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "mad-sol-dev" }]
+# Original controller code: Shara, 2021 — https://github.com/imShara/l5p-kbl
+dependencies = [
+    "pyusb",      # CLI and service: USB HID transfers
+    "dbus-python", # service only
+    "PyGObject",   # service only: GLib main loop
+]
+
+# These become /usr/bin/l5p-kbl and /usr/bin/l5p-kbl-service once the Debian
+# package is built in phase 2. The tray daemon stays a separate script — it is
+# a separate binary package with the whole GTK dependency chain behind it.
+[project.scripts]
+l5p-kbl = "l5p_kbl.cli:main"
+l5p-kbl-service = "l5p_kbl.service:main"
+
+[tool.setuptools]
+packages = ["l5p_kbl"]

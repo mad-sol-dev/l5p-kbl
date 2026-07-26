@@ -1,14 +1,16 @@
 #!/usr/bin/python3
 """
 kbl-tray.py — Keyboard Backlight Night-Mode Tray Daemon
-Überwacht GNOME Night Light und setzt die Tastaturfarbe mit sanftem
-Fade-Übergang auf Dunkelrot (Night) bzw. schaltet sie aus (Tag).
+
+Überwacht, ob GNOME Night Light *gerade aktiv ist*, und setzt die
+Tastaturfarbe mit sanftem Fade-Übergang auf Dunkelrot (Night) bzw. schaltet
+sie aus (Tag).
 """
 
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('AyatanaAppIndicator3', '0.1')
-from gi.repository import Gtk, GLib, Gio, AyatanaAppIndicator3
+from gi.repository import Gtk, AyatanaAppIndicator3
 
 import dbus
 import dbus.mainloop.glib
@@ -32,45 +34,81 @@ FADE_INTERVAL    = 0.04  # Sekunden zwischen Schritten (≈ 1s gesamt)
 DBUS_NAME  = "org.l5p.KBLight"
 DBUS_PATH  = "/org/l5p/KBLight"
 DBUS_IFACE = "org.l5p.KBLight"
-GSETTINGS_COLOR_SCHEMA = "org.gnome.settings-daemon.plugins.color"
 
-# ── D-Bus Hilfsfunktionen ─────────────────────────────────────────────────────
+# Night Light: der *Zustand*, nicht die Einstellung. `night-light-enabled` aus
+# GSettings sagt nur, dass Night Light eingeschaltet ist — die Tastatur wurde
+# damit auch mittags rot. Diese Property folgt dem Zeitplan.
+COLOR_NAME  = "org.gnome.SettingsDaemon.Color"
+COLOR_PATH  = "/org/gnome/SettingsDaemon/Color"
+COLOR_IFACE = "org.gnome.SettingsDaemon.Color"
+NIGHT_LIGHT_PROPERTY = "NightLightActive"
 
-def _dbus_set_raw(r: int, g: int, b: int, brightness: int) -> bool:
-    """Setzt eine einzelne Farbe direkt (kein Logging für Fade-Steps)."""
-    try:
+
+# ── D-Bus Client für den Systemdienst ─────────────────────────────────────────
+
+class KBLightClient:
+    """Hält Proxy und Interface fest, statt sie pro Fade-Schritt neu zu bauen.
+
+    Ein Fade sind 24 Aufrufe; vorher entstanden dabei 24 Proxys und 24
+    Interfaces. Bei einem D-Bus-Fehler — typischerweise ein Neustart des
+    Systemdienstes — wird der Cache verworfen und der Aufruf einmal
+    wiederholt; das ist der Reconnect-Pfad.
+    """
+
+    def __init__(self):
+        self._iface = None
+        self._lock = threading.Lock()
+
+    def _get_iface(self):
+        with self._lock:
+            if self._iface is None:
+                bus = dbus.SystemBus()
+                proxy = bus.get_object(DBUS_NAME, DBUS_PATH)
+                self._iface = dbus.Interface(proxy, DBUS_IFACE)
+            return self._iface
+
+    def _invalidate(self):
+        with self._lock:
+            self._iface = None
+
+    def _call(self, params, what):
+        for attempt in (1, 2):
+            try:
+                self._get_iface().SetLight(params)
+                return True
+            except dbus.DBusException as e:
+                self._invalidate()
+                if attempt == 1:
+                    log.debug(f"D-Bus Aufruf fehlgeschlagen ({e}), neu verbinden")
+                    continue
+                log.error(f"D-Bus Fehler ({what}): {e}")
+                return False
+        return False
+
+    def set_color(self, r: int, g: int, b: int, brightness: int) -> bool:
         hex_color = f"{r:02x}{g:02x}{b:02x}"
-        bus = dbus.SystemBus()
-        proxy = bus.get_object(DBUS_NAME, DBUS_PATH)
-        iface = dbus.Interface(proxy, DBUS_IFACE)
         params = {
             "effect":     dbus.String("static"),
             "colors":     dbus.Array([dbus.String(hex_color)] * 4, signature='s'),
             "brightness": dbus.UInt32(brightness),
             "speed":      dbus.UInt32(1),
         }
-        iface.SetLight(params)
-        return True
-    except Exception as e:
-        log.error(f"D-Bus Fehler: {e}")
-        return False
+        return self._call(params, f"static {hex_color}")
+
+    def set_off(self) -> bool:
+        return self._call({"effect": dbus.String("off")}, "off")
 
 
-def _dbus_set_off() -> bool:
-    try:
-        bus = dbus.SystemBus()
-        proxy = bus.get_object(DBUS_NAME, DBUS_PATH)
-        iface = dbus.Interface(proxy, DBUS_IFACE)
-        iface.SetLight({"effect": dbus.String("off")})
-        return True
-    except Exception as e:
-        log.error(f"D-Bus Fehler (off): {e}")
-        return False
+client = KBLightClient()
 
 
 # ── Fade-Engine ───────────────────────────────────────────────────────────────
 
-# Aktueller (geschätzter) RGB-Zustand für Fade-Startpunkt
+# Aktueller RGB-Zustand als Fade-Startpunkt. Das ist eine Schätzung: sie
+# stimmt nur, solange niemand sonst die Beleuchtung setzt. Ein `l5p-kbl static
+# …` von Hand oder ein zweiter Client entwertet den Wert, der nächste Fade
+# startet dann von der falschen Farbe. Der Dienst gibt seinen Zustand nicht
+# zurück, also bleibt es dabei.
 _current_rgb: tuple[int, int, int] = (0, 0, 0)
 _fade_cancel = threading.Event()
 _fade_lock   = threading.Lock()
@@ -94,17 +132,16 @@ def _fade_thread(from_rgb, to_rgb, brightness, then_off: bool, cancel: threading
         # Easing: smooth-step
         t = t * t * (3 - 2 * t)
         rgb = _lerp_rgb(from_rgb, to_rgb, t)
-        _dbus_set_raw(*rgb, brightness)
+        client.set_color(*rgb, brightness)
         _current_rgb = rgb
         time.sleep(FADE_INTERVAL)
     if then_off and not cancel.is_set():
-        _dbus_set_off()
+        client.set_off()
         _current_rgb = (0, 0, 0)
     log.info(f"Fade fertig → {'off' if then_off else '%02x%02x%02x' % to_rgb}")
 
 
-def fade_to_color(target_rgb: tuple, brightness: int):
-    """Startet einen Fade von aktuellem Zustand zur Zielfarbe."""
+def _start_fade(to_rgb, brightness, then_off):
     global _fade_cancel
     with _fade_lock:
         _fade_cancel.set()          # laufenden Fade abbrechen
@@ -112,26 +149,20 @@ def fade_to_color(target_rgb: tuple, brightness: int):
         cancel = _fade_cancel
     t = threading.Thread(
         target=_fade_thread,
-        args=(_current_rgb, target_rgb, brightness, False, cancel),
+        args=(_current_rgb, to_rgb, brightness, then_off, cancel),
         daemon=True
     )
     t.start()
+
+
+def fade_to_color(target_rgb: tuple, brightness: int):
+    """Startet einen Fade von aktuellem Zustand zur Zielfarbe."""
+    _start_fade(target_rgb, brightness, False)
 
 
 def fade_to_off():
     """Faded zur Zielfarbe Schwarz, dann off."""
-    global _fade_cancel
-    with _fade_lock:
-        _fade_cancel.set()
-        _fade_cancel = threading.Event()
-        cancel = _fade_cancel
-    # Fade von aktueller Farbe nach (0,0,0), dann off
-    t = threading.Thread(
-        target=_fade_thread,
-        args=(_current_rgb, (0, 0, 0), 1, True, cancel),
-        daemon=True
-    )
-    t.start()
+    _start_fade((0, 0, 0), 1, True)
 
 
 # ── Tray-Applikation ──────────────────────────────────────────────────────────
@@ -148,13 +179,29 @@ class KblTray:
         self.indicator.set_status(AyatanaAppIndicator3.IndicatorStatus.ACTIVE)
         self.indicator.set_menu(self._build_menu())
 
-        self.color_settings = Gio.Settings.new(GSETTINGS_COLOR_SCHEMA)
-        self.color_settings.connect("changed::night-light-enabled", self._on_night_light_changed)
+        self._session_bus = dbus.SessionBus()
+        self._session_bus.add_signal_receiver(
+            self._on_properties_changed,
+            dbus_interface=dbus.PROPERTIES_IFACE,
+            signal_name="PropertiesChanged",
+            bus_name=COLOR_NAME,
+            path=COLOR_PATH,
+        )
 
-        self._night_active = self.color_settings.get_boolean("night-light-enabled")
-        log.info(f"Initialer Night-Light-Status: {self._night_active}")
+        self._night_active = self._read_night_light_active()
+        log.info(f"Initialer Night-Light-Zustand: {self._night_active}")
         self._apply_color(self._night_active)
 
+    def _read_night_light_active(self) -> bool:
+        try:
+            proxy = self._session_bus.get_object(COLOR_NAME, COLOR_PATH)
+            props = dbus.Interface(proxy, dbus.PROPERTIES_IFACE)
+            return bool(props.Get(COLOR_IFACE, NIGHT_LIGHT_PROPERTY))
+        except dbus.DBusException as e:
+            # gnome-settings-daemon noch nicht da (Autostart-Rennen) — als
+            # "aus" behandeln, das PropertiesChanged-Signal korrigiert das.
+            log.warning(f"{NIGHT_LIGHT_PROPERTY} nicht lesbar: {e}")
+            return False
 
     def _build_menu(self) -> Gtk.Menu:
         menu = Gtk.Menu()
@@ -181,8 +228,16 @@ class KblTray:
         menu.show_all()
         return menu
 
-    def _on_night_light_changed(self, settings, key):
-        active = settings.get_boolean(key)
+    def _on_properties_changed(self, interface_name, changed, invalidated):
+        if str(interface_name) != COLOR_IFACE:
+            return
+        if NIGHT_LIGHT_PROPERTY not in changed:
+            return
+
+        active = bool(changed[NIGHT_LIGHT_PROPERTY])
+        if active == self._night_active:
+            return
+
         log.info(f"Night Light geändert → {active}")
         self._night_active = active
         self._apply_color(active)

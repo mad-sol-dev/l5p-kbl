@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=KBL Night Monitor
 Comment=Keyboard Backlight Night-Mode Steuerung
-Exec=env DISPLAY=:1 /usr/bin/python3 /usr/local/bin/kbl-tray.py
+Exec=/usr/bin/python3 /usr/local/bin/kbl-tray.py
 Icon=keyboard-brightness-symbolic
 Terminal=false
 Type=Application
