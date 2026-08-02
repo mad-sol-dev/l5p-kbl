@@ -1,0 +1,44 @@
+.TH L5P\-KBL\-TRAY 1 "2026-08-02" "l5p-kbl-tray 1.0.0" "User Commands"
+.SH NAME
+l5p\-kbl\-tray \- tray daemon tying the keyboard backlight to GNOME Night Light
+.SH SYNOPSIS
+.B l5p\-kbl\-tray
+.SH DESCRIPTION
+Watches whether GNOME Night Light is currently in effect and tints the
+keyboard backlight to match: dark red
+.RB ( #8b0000 )
+while Night Light is active, off otherwise, with a 24\-step smooth\-step fade of
+about a second between the two. A tray menu allows setting either state by
+hand.
+.PP
+The daemon follows the
+.B NightLightActive
+property on
+.B org.gnome.SettingsDaemon.Color
+rather than the
+.B night\-light\-enabled
+GSetting. The distinction matters:
+.B night\-light\-enabled
+only says the feature is switched on, so watching it turned the keyboard red at
+noon as soon as Night Light was configured at all, whereas
+.B NightLightActive
+follows the actual schedule.
+.PP
+Colours are applied through the
+.B org.l5p.KBLight
+system service, so the user must be able to reach it \- see
+.BR l5p\-kbl\-service (8).
+The D\-Bus connection is cached and re\-established if the service restarts.
+.PP
+An autostart entry is installed in
+.IR /etc/xdg/autostart ,
+so the daemon starts with the session; it need not be launched by hand.
+.SH REQUIREMENTS
+GTK 3 and AppIndicator. Under GNOME Shell the tray icon needs the
+.B gnome\-shell\-extension\-appindicator
+extension to be enabled.
+.SH SEE ALSO
+.BR l5p\-kbl (1),
+.BR l5p\-kbl\-service (8)
+.SH AUTHOR
+mad-sol-dev.

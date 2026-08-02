@@ -1,0 +1,52 @@
+Source: l5p-kbl
+Section: utils
+Priority: optional
+Maintainer: mad-sol-dev <mad-sol-dev@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               pybuild-plugin-pyproject,
+               python3-all,
+               python3-setuptools
+Standards-Version: 4.7.0
+Homepage: https://github.com/mad-sol-dev/l5p-kbl
+Rules-Requires-Root: no
+
+Package: l5p-kbl
+Architecture: all
+Depends: ${python3:Depends},
+         ${misc:Depends},
+         python3-usb,
+         python3-dbus,
+         python3-gi
+Description: keyboard backlight control for the Lenovo Legion 5 Pro
+ Controls the four-zone RGB keyboard backlight of the Lenovo Legion 5 Pro
+ over USB HID. Supports static colours, a breathing effect, a rainbow wave
+ and a hue cycle, with per-zone colours in hex, RGB or HSV notation.
+ .
+ This package contains the l5p-kbl command line tool and the org.l5p.KBLight
+ D-Bus system service, which is activated on demand rather than run
+ permanently. A udev rule grants the user at the seat direct access, so the
+ command line tool works without going through the service.
+ .
+ Only the 048d:c965 device has been tested on real hardware; two further
+ product IDs are tried and can be overridden for untested models.
+
+Package: l5p-kbl-tray
+Architecture: all
+Depends: ${python3:Depends},
+         ${misc:Depends},
+         l5p-kbl (= ${binary:Version}),
+         gir1.2-gtk-3.0,
+         gir1.2-ayatanaappindicator3-0.1,
+         gnome-shell-extension-appindicator
+Description: GNOME tray daemon for the Legion 5 Pro keyboard backlight
+ Follows the GNOME Night Light state and tints the keyboard backlight
+ accordingly: dark red while Night Light is in effect, off otherwise, with a
+ smooth fade between the two. A tray menu allows overriding it by hand.
+ .
+ It reacts to the NightLightActive D-Bus property rather than the
+ night-light-enabled setting, so the keyboard follows the actual schedule
+ instead of turning red as soon as Night Light is configured at all.
+ .
+ This is a separate package because the tray pulls in the whole GTK and
+ AppIndicator dependency chain, which the service itself does not need.

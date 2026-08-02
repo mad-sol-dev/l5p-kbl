@@ -1,0 +1,27 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME=l5p_kbl
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+# Neither binary package is named python3-*, so pybuild defaults to debian/tmp
+# and nothing picks the module up — the first build produced an l5p-kbl holding
+# the D-Bus files and no code at all. Install straight into the package that is
+# supposed to carry it.
+override_dh_auto_install:
+	dh_auto_install --destdir=debian/l5p-kbl
+
+# The udev rule is named for its priority, not for the package, so pass it
+# explicitly; 60 puts it after systemd's own uaccess rules.
+override_dh_installudev:
+	dh_installudev --priority=60 --name=l5p-kbl
+
+# The unit is D-Bus activated. Enabling or starting it from the postinst would
+# make it a permanently running service again, so debhelper only installs it.
+override_dh_installsystemd:
+	dh_installsystemd --no-enable --no-start
+
+# Anything built but not shipped is a packaging bug, not a warning to skim past.
+override_dh_missing:
+	dh_missing --fail-missing

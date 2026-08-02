@@ -28,6 +28,7 @@ Payload description (33 bytes)
 """
 
 import logging
+import os
 import re
 from colorsys import hsv_to_rgb
 
@@ -35,6 +36,19 @@ import usb.core
 import usb.util
 
 log = logging.getLogger(__name__)
+
+# Integrated Technology Express, Inc.
+VENDOR = 0x048D
+
+# Known keyboard light devices, tried in order. Only 0xC965 has actually been
+# tested on hardware; 0xC995 comes from upstream (imShara/l5p-kbl) and 0xC975
+# from the udev rule this project shipped before. Legion models differ here, so
+# an unknown id is a report worth having rather than a bug in the caller.
+PRODUCT_IDS = (0xC965, 0xC975, 0xC995)
+
+ENV_PRODUCT_ID = "L5P_KBL_PRODUCT_ID"
+
+ISSUE_URL = "https://github.com/mad-sol-dev/l5p-kbl/issues"
 
 PAYLOAD_LENGTH = 33
 SECTION_COUNT = 4
@@ -59,6 +73,40 @@ class ColorError(ValueError):
 
 class DeviceNotFound(Exception):
     """The keyboard light device is not reachable."""
+
+
+def parse_product_id(text):
+    """Parse a USB product id written as 0xc995, c995 or 51605."""
+    text = str(text).strip().lower()
+    try:
+        value = int(text, 16) if text.startswith("0x") else int(text, 0)
+    except ValueError:
+        # Bare hex without the 0x prefix is the form people copy out of lsusb.
+        try:
+            value = int(text, 16)
+        except ValueError:
+            raise ValueError(
+                f"invalid USB product id {text!r}: expected something like "
+                f"0xc995"
+            ) from None
+
+    if not 0 <= value <= 0xFFFF:
+        raise ValueError(f"USB product id {text!r} outside 0x0000-0xffff")
+    return value
+
+
+def default_product_ids():
+    """The built-in id list, overridable from the environment.
+
+    Lets somebody with an unlisted Legion model try their id without patching
+    the package.
+    """
+    override = os.environ.get(ENV_PRODUCT_ID, "").strip()
+    if not override:
+        return PRODUCT_IDS
+    return tuple(
+        parse_product_id(part) for part in override.split(",") if part.strip()
+    )
 
 
 def parse_color(color):
@@ -224,12 +272,11 @@ class LedController:
     service could not even start while the device was absent.
     """
 
-    # Integrated Technology Express, Inc. ITE Device(8295)
-    VENDOR = 0x048D
-    PRODUCT = 0xC965
+    VENDOR = VENDOR
 
-    def __init__(self):
+    def __init__(self, product_ids=None):
         self.device = None
+        self.product_ids = tuple(product_ids) if product_ids else default_product_ids()
 
     def release_device(self):
         """Drop the current handle, freeing the underlying libusb resources.
@@ -247,14 +294,46 @@ class LedController:
         finally:
             self.device = None
 
+    def siblings_on_bus(self):
+        """Every device of our vendor currently on the bus, as printable text.
+
+        Part of the not-found message: on an unlisted Legion model the product
+        id in that listing is exactly what a bug report needs.
+        """
+        try:
+            devices = list(usb.core.find(find_all=True, idVendor=self.VENDOR))
+        except usb.core.USBError as err:
+            return [f"(could not enumerate the USB bus: {err})"]
+
+        described = []
+        for device in devices:
+            try:
+                name = usb.util.get_string(device, device.iProduct) or "?"
+            except (usb.core.USBError, ValueError):
+                # Reading strings needs access we may not have; the id is the
+                # part that matters anyway.
+                name = "?"
+            described.append(f"{device.idVendor:04x}:{device.idProduct:04x} {name}")
+        return described or ["(none)"]
+
     def find_device(self):
         """(Re-)acquire the USB handle, replacing any previous one."""
         self.release_device()
 
-        device = usb.core.find(idVendor=self.VENDOR, idProduct=self.PRODUCT)
-        if device is None:
+        for product_id in self.product_ids:
+            device = usb.core.find(idVendor=self.VENDOR, idProduct=product_id)
+            if device is not None:
+                break
+        else:
+            searched = ", ".join(f"{self.VENDOR:04x}:{p:04x}" for p in self.product_ids)
+            present = "\n    ".join(self.siblings_on_bus())
             raise DeviceNotFound(
-                f"light device {self.VENDOR:04x}:{self.PRODUCT:04x} not found"
+                f"no keyboard light device found.\n"
+                f"  searched: {searched}\n"
+                f"  {self.VENDOR:04x} devices on this system:\n    {present}\n"
+                f"  If one of those is your keyboard light, try it with\n"
+                f"    --product-id 0xXXXX   or   {ENV_PRODUCT_ID}=0xXXXX\n"
+                f"  and please report the id at {ISSUE_URL}"
             )
 
         # Prevent usb.core.USBError: [Errno 16] Resource busy

@@ -1,0 +1,13 @@
+l5p-kbl (1.0.0) unstable; urgency=medium
+
+  * Initial Debian package, replacing the manual install into
+    /usr/local/bin.
+  * Split into l5p-kbl (CLI and D-Bus service) and l5p-kbl-tray, so the
+    service does not pull in the GTK dependency chain.
+  * The D-Bus service is now activated on demand (Type=dbus) instead of
+    running permanently, and runs under systemd hardening.
+  * udev rule switched from MODE="0666" to TAG+="uaccess"; the raw USB
+    device is no longer world-writable.
+  * D-Bus policy no longer lets every local account reach the service.
+
+ -- mad-sol-dev <mad-sol-dev@users.noreply.github.com>  Sun, 02 Aug 2026 02:45:00 +0200

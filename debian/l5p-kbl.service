@@ -1,0 +1,50 @@
+[Unit]
+Description=Lenovo Legion 5 Pro keyboard backlight service
+Documentation=https://github.com/mad-sol-dev/l5p-kbl
+# Ordering against the bus itself, not multi-user.target: this is activated on
+# demand by the first SetLight call, so it must not be tied to a boot target.
+Requires=dbus.socket
+After=dbus.socket
+
+[Service]
+Type=dbus
+BusName=org.l5p.KBLight
+ExecStart=/usr/bin/l5p-kbl-service
+User=root
+
+# Hardening. The service reads nothing outside /usr and writes nothing at all;
+# its whole job is one ioctl on a USB device.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# The system bus is a unix socket; nothing here speaks IP.
+RestrictAddressFamilies=AF_UNIX
+
+# Device access. PrivateDevices= is deliberately NOT set: it would replace
+# /dev with a minimal private tmpfs that has no /dev/bus/usb, which is exactly
+# what the service needs. Instead everything is denied except USB character
+# devices (DevicePolicy=closed still permits /dev/null, /dev/zero and friends).
+DevicePolicy=closed
+DeviceAllow=char-usb_device rw
+
+# @system-service covers the ioctl()s libusb issues. This is the first line to
+# drop if the device ever becomes unreachable after a hardening change.
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+
+# No [Install] section on purpose. The service is reached through
+# dbus-1/system-services/org.l5p.KBLight.service, so systemd starts it on the
+# first method call. Wanting it from multi-user.target would enable it at boot
+# and make it permanent again, which is what this unit exists to stop.

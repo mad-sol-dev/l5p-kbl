@@ -1,0 +1,3 @@
+dbus/org.l5p.KBLight.conf                 usr/share/dbus-1/system.d
+dbus/org.l5p.KBLight.service              usr/share/dbus-1/system-services
+metainfo/org.l5p.KBLight.metainfo.xml     usr/share/metainfo

@@ -8,7 +8,8 @@ version = "1.0.0"
 description = "Keyboard backlight control for the Lenovo Legion 5 Pro (2021, Gen 6)"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "mad-sol-dev" }]
 # Original controller code: Shara, 2021 — https://github.com/imShara/l5p-kbl
 dependencies = [

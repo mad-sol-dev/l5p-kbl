@@ -1,0 +1,109 @@
+.TH L5P\-KBL 1 "2026-08-02" "l5p-kbl 1.0.0" "User Commands"
+.SH NAME
+l5p\-kbl \- control the Lenovo Legion 5 Pro keyboard backlight
+.SH SYNOPSIS
+.B l5p\-kbl
+.RI [ --product-id\ ID ]
+.I EFFECT
+.RI [ options ]
+.RI [ colors ...]
+.SH DESCRIPTION
+.B l5p\-kbl
+drives the four\-zone RGB keyboard backlight of the Lenovo Legion 5 Pro over
+USB HID, talking to the device directly rather than through the
+.BR l5p\-kbl\-service (8)
+D\-Bus service. The udev rule shipped with this package grants the user at the
+seat the necessary access.
+.SH EFFECTS
+.TP
+.BI static " COLOR..."
+One steady colour per zone.
+.TP
+.BI breath " COLOR..."
+Fade the given colours in and out.
+.TP
+.B wave \fIltr\fR|\fIrtl\fR
+Rainbow wave running left to right or right to left.
+.TP
+.B hue
+Cycle through the hue circle.
+.TP
+.B off
+Turn the backlight off.
+.SH COLORS
+Up to four colours may be given, one per zone. Fewer than four means "one
+colour for the rest": the last one is repeated across the remaining zones.
+Each colour uses one of three notations, all with exactly three components:
+.TP
+.B rrggbb
+Hex, for example
+.BR ff0000 .
+.TP
+.B R,G,B
+Three integers 0\-255, for example
+.BR 255,0,0 .
+.TP
+.B H,S,V
+Three floats 0\-1 written with a decimal point, for example
+.BR 0,1.0,1.0 .
+.PP
+RGB and HSV are distinguished by the decimal point, so
+.B 0,1,1
+is RGB (almost black) while
+.B 0,1.0,1.0
+is HSV (pure red).
+.SH OPTIONS
+.TP
+.BI \-\-brightness " 1|2"
+Backlight brightness. Default 1.
+.TP
+.BI \-\-speed " 1..4"
+Animation speed for
+.BR breath ,
+.B wave
+and
+.BR hue .
+Default 1.
+.TP
+.BI \-\-product\-id " ID"
+USB product id to try, for example
+.BR 0xc995 .
+May be repeated, and overrides the built\-in list. Accepted before or after the
+effect name.
+.SH ENVIRONMENT
+.TP
+.B L5P_KBL_PRODUCT_ID
+Comma\-separated product ids to try instead of the built\-in list. The
+.B \-\-product\-id
+option takes precedence.
+.SH EXIT STATUS
+.TP
+.B 0
+The payload was sent.
+.TP
+.B 1
+The device could not be reached.
+.TP
+.B 2
+Bad usage, such as an unparseable colour.
+.SH HARDWARE
+Product ids
+.BR 0xc965 ", " 0xc975 " and " 0xc995
+are tried in that order. Only
+.B 0xc965
+has been tested on real hardware. If none match, the error message lists every
+.B 048d:*
+device on the bus so an unlisted model can be identified and reported.
+.SH EXAMPLES
+.nf
+l5p\-kbl static ff0000
+l5p\-kbl static ff0000 00ff00
+l5p\-kbl breath 00ff00 \-\-speed 3
+l5p\-kbl wave ltr \-\-speed 2
+l5p\-kbl off
+.fi
+.SH SEE ALSO
+.BR l5p\-kbl\-service (8),
+.BR l5p\-kbl\-tray (1)
+.SH AUTHOR
+mad-sol-dev. Derived from l5p\-kbl by Shara.

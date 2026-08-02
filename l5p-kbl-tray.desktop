@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=KBL Night Monitor
-Comment=Keyboard Backlight Night-Mode Steuerung
-Exec=/usr/bin/python3 /usr/local/bin/kbl-tray.py
+Name=L5P Keyboard Backlight Night Monitor
+Comment=Follows GNOME Night Light and tints the keyboard backlight
+Exec=/usr/bin/l5p-kbl-tray
 Icon=keyboard-brightness-symbolic
 Terminal=false
 Type=Application

@@ -4,3 +4,17 @@ __pycache__/
 nohup.out
 *.log
 .mcp.json
+
+# Build artefacts
+.pybuild/
+debian/.debhelper/
+debian/files
+debian/*.substvars
+debian/*.debhelper
+debian/*.debhelper.log
+debian/l5p-kbl/
+debian/l5p-kbl-tray/
+debian/python3-l5p-kbl/
+debian/tmp/
+debian/debhelper-build-stamp
+*.egg-info/

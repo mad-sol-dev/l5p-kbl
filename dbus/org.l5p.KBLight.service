@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.l5p.KBLight
+Exec=/usr/bin/l5p-kbl-service
+User=root
+SystemdService=l5p-kbl.service

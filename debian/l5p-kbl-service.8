@@ -1,0 +1,57 @@
+.TH L5P\-KBL\-SERVICE 8 "2026-08-02" "l5p-kbl 1.0.0" "System Administration"
+.SH NAME
+l5p\-kbl\-service \- D\-Bus system service for the Legion 5 Pro keyboard backlight
+.SH SYNOPSIS
+.B l5p\-kbl\-service
+.SH DESCRIPTION
+Owns
+.B org.l5p.KBLight
+on the system bus and drives the keyboard backlight on behalf of clients that
+have no direct access to the USB device \- the tray daemon in particular.
+.PP
+The service is D\-Bus activated and should not be started by hand. systemd
+starts it on the first method call via
+.BR l5p\-kbl.service ,
+which is
+.B Type=dbus
+and runs under a restrictive sandbox.
+.PP
+It acquires the USB handle lazily and re\-acquires it when a transfer fails, so
+a suspend/resume cycle or a USB reset does not require a restart, and the
+service starts even when the keyboard is absent.
+.SH METHODS
+.TP
+.B SetLight(a{sv} params) \-> b
+Applies one light setting. Recognised keys are
+.B effect
+(string),
+.B colors
+(array of strings),
+.B speed
+(uint32),
+.B brightness
+(uint32) and
+.B wave_direction
+(string,
+.BR ltr / rtl ).
+Returns false and logs the reason when the input is rejected or the device
+cannot be reached.
+.SH SECURITY
+Access is restricted by
+.I /usr/share/dbus\-1/system.d/org.l5p.KBLight.conf
+to members of the
+.B plugdev
+group. Add a user with
+.BR "usermod -aG plugdev " \fIuser\fR .
+.SH EXAMPLES
+.nf
+gdbus call --system --dest org.l5p.KBLight \\
+  --object-path /org/l5p/KBLight \\
+  --method org.l5p.KBLight.SetLight \\
+  "{'effect': <'static'>, 'colors': <['8b0000']>}"
+.fi
+.SH SEE ALSO
+.BR l5p\-kbl (1),
+.BR l5p\-kbl\-tray (1)
+.SH AUTHOR
+mad-sol-dev. Derived from l5p\-kbl by Shara.

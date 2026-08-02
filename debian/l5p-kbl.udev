@@ -1,0 +1,19 @@
+# Keyboard light devices of the Lenovo Legion 5 Pro and relatives.
+#
+# The system service runs as root and does not need this rule at all — it is
+# here so that the l5p-kbl CLI works when called directly by the logged-in
+# user. TAG+="uaccess" hands access to whoever is at the seat, which replaces
+# the MODE="0666" this project used to ship: that made the raw USB device
+# writable by every account on the machine, including service users.
+#
+# The GROUP/MODE line below is the fallback for systems without systemd-logind
+# handling uaccess; it is harmless where uaccess works.
+#
+# c975 and c995 are other Legion models. Only c965 has been tested on real
+# hardware — the other two come from upstream (imShara/l5p-kbl) and from the
+# rule this project shipped previously. Keep this list in sync with
+# PRODUCT_IDS in l5p_kbl/controller.py.
+
+SUBSYSTEM=="usb", ATTR{idVendor}=="048d", ATTR{idProduct}=="c965", TAG+="uaccess", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="048d", ATTR{idProduct}=="c975", TAG+="uaccess", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="048d", ATTR{idProduct}=="c995", TAG+="uaccess", GROUP="plugdev", MODE="0660"

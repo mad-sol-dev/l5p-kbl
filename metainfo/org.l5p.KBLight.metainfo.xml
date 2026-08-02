@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Declares which USB devices this package supports, so that a software
+     centre can offer it when one of them is present. The modalias list must
+     stay in sync with PRODUCT_IDS in l5p_kbl/controller.py and with
+     debian/l5p-kbl.udev. -->
+<component type="driver">
+  <id>org.l5p.KBLight</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>l5p-kbl</name>
+  <summary>Keyboard backlight control for the Lenovo Legion 5 Pro</summary>
+  <description>
+    <p>
+      Controls the four-zone RGB keyboard backlight of the Lenovo Legion 5 Pro
+      over USB HID, with a command line tool and a D-Bus system service.
+      Supports static colours, a breathing effect, a rainbow wave and a hue
+      cycle, with per-zone colours in hex, RGB or HSV notation.
+    </p>
+    <p>
+      Only the 048d:c965 device has been tested on real hardware; the other
+      product ids are carried over from upstream and can be overridden for
+      untested models.
+    </p>
+  </description>
+  <provides>
+    <modalias>usb:v048DpC965d*</modalias>
+    <modalias>usb:v048DpC975d*</modalias>
+    <modalias>usb:v048DpC995d*</modalias>
+  </provides>
+  <url type="homepage">https://github.com/mad-sol-dev/l5p-kbl</url>
+  <url type="bugtracker">https://github.com/mad-sol-dev/l5p-kbl/issues</url>
+</component>
