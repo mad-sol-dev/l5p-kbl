@@ -32,11 +32,16 @@ import re
 from colorsys import hsv_to_rgb
 
 import usb.core
+import usb.util
 
 log = logging.getLogger(__name__)
 
 PAYLOAD_LENGTH = 33
 SECTION_COUNT = 4
+
+# Unrelated to SECTION_COUNT: a colour has three components because it is a
+# colour, not because the keyboard happens to have four sections.
+COLOR_COMPONENTS = 3
 
 EFFECTS = {"static": 1, "breath": 3, "wave": 4, "hue": 6}
 
@@ -80,7 +85,7 @@ def parse_color(color):
 
     # A wrong component count used to shift every following section by a byte
     # and silently produce a differently-coloured keyboard.
-    if len(components) != SECTION_COUNT - 1:
+    if len(components) != COLOR_COMPONENTS:
         raise ColorError(
             f"invalid color {color!r}: expected 'rrggbb', three RGB integers "
             f"(0-255) or three HSV floats (0-1), got {len(components)} "
@@ -226,8 +231,26 @@ class LedController:
     def __init__(self):
         self.device = None
 
+    def release_device(self):
+        """Drop the current handle, freeing the underlying libusb resources.
+
+        Without this the retry path leaks one handle per failed transfer, which
+        adds up in a daemon that runs for weeks and fails occasionally.
+        """
+        if self.device is None:
+            return
+        try:
+            usb.util.dispose_resources(self.device)
+        except usb.core.USBError as err:
+            # The device is already gone — nothing left to free.
+            log.debug("Releasing the device handle failed: %s", err)
+        finally:
+            self.device = None
+
     def find_device(self):
         """(Re-)acquire the USB handle, replacing any previous one."""
+        self.release_device()
+
         device = usb.core.find(idVendor=self.VENDOR, idProduct=self.PRODUCT)
         if device is None:
             raise DeviceNotFound(
@@ -266,7 +289,7 @@ class LedController:
             except usb.core.USBError as err:
                 # Most likely a stale handle after suspend/resume or a USB
                 # reset. Drop it so the next attempt looks the device up again.
-                self.device = None
+                self.release_device()
                 if attempt == 1:
                     log.warning("USB transfer failed (%s), re-acquiring device", err)
                     continue

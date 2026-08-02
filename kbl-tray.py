@@ -231,10 +231,18 @@ class KblTray:
     def _on_properties_changed(self, interface_name, changed, invalidated):
         if str(interface_name) != COLOR_IFACE:
             return
-        if NIGHT_LIGHT_PROPERTY not in changed:
+
+        if NIGHT_LIGHT_PROPERTY in changed:
+            active = bool(changed[NIGHT_LIGHT_PROPERTY])
+        elif NIGHT_LIGHT_PROPERTY in [str(name) for name in invalidated]:
+            # Properties declared EmitsChangedSignal=invalidates carry no value
+            # in the signal — only the name shows up here and the value has to
+            # be read back. Ignoring this list means the signal fires and the
+            # tray sits still.
+            active = self._read_night_light_active()
+        else:
             return
 
-        active = bool(changed[NIGHT_LIGHT_PROPERTY])
         if active == self._night_active:
             return
 
