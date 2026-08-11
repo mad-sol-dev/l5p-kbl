@@ -28,8 +28,12 @@ RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
-# The system bus is a unix socket; nothing here speaks IP.
-RestrictAddressFamilies=AF_UNIX
+# The system bus is a unix socket; nothing here speaks IP. AF_NETLINK is not
+# optional though: libusb enumerates through libudev, and libudev opens a
+# netlink socket during libusb_init(). Without it pyusb finds no backend at
+# all and every SetLight call fails with NoBackendError — verified on this
+# machine by bisecting the directives in a transient unit.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
 
 # Device access. PrivateDevices= is deliberately NOT set: it would replace
 # /dev with a minimal private tmpfs that has no /dev/bus/usb, which is exactly
@@ -38,8 +42,8 @@ RestrictAddressFamilies=AF_UNIX
 DevicePolicy=closed
 DeviceAllow=char-usb_device rw
 
-# @system-service covers the ioctl()s libusb issues. This is the first line to
-# drop if the device ever becomes unreachable after a hardening change.
+# @system-service covers the ioctl()s libusb issues; it was measured not to be
+# the problem when the device was unreachable — RestrictAddressFamilies= was.
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 SystemCallArchitectures=native
