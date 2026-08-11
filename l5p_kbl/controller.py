@@ -270,6 +270,10 @@ class LedController:
     suspend/resume cycle or a USB reset the handle was dead and *every*
     subsequent transfer failed until the service was restarted — and that the
     service could not even start while the device was absent.
+
+    It is also released again after each transfer, so the long-running service
+    and the command line can take turns on the device instead of the first one
+    to touch it locking the other out. See send_control_string().
     """
 
     VENDOR = VENDOR
@@ -349,30 +353,46 @@ class LedController:
         Returns True on success and False on failure rather than raising, so a
         missing or re-enumerated device is reported per call instead of taking
         the caller down.
-        """
-        for attempt in (1, 2):
-            try:
-                if self.device is None:
-                    self.find_device()
-                self.device.ctrl_transfer(
-                    bmRequestType=0x21,
-                    bRequest=0x9,
-                    wValue=0x03CC,
-                    wIndex=0x00,
-                    data_or_wLength=data,
-                )
-                return True
-            except DeviceNotFound as err:
-                log.error("%s", err)
-                return False
-            except usb.core.USBError as err:
-                # Most likely a stale handle after suspend/resume or a USB
-                # reset. Drop it so the next attempt looks the device up again.
-                self.release_device()
-                if attempt == 1:
-                    log.warning("USB transfer failed (%s), re-acquiring device", err)
-                    continue
-                log.error("USB transfer failed after re-acquiring device: %s", err)
-                return False
 
-        return False
+        The handle is released again after every transfer, successful or not.
+        pyusb claims the interface implicitly for a control transfer, so a
+        long-lived holder locks everyone else out: with the handle kept, the
+        first tray fade left `l5p-kbl` on the command line failing with
+        [Errno 16] Resource busy until the next reboot, because the bus-
+        activated service never exits. Re-acquiring costs one usb.core.find(),
+        measured at 0.8 ms — under 20 ms across a whole 24-step fade.
+        """
+        try:
+            for attempt in (1, 2):
+                try:
+                    if self.device is None:
+                        self.find_device()
+                    self.device.ctrl_transfer(
+                        bmRequestType=0x21,
+                        bRequest=0x9,
+                        wValue=0x03CC,
+                        wIndex=0x00,
+                        data_or_wLength=data,
+                    )
+                    return True
+                except DeviceNotFound as err:
+                    log.error("%s", err)
+                    return False
+                except usb.core.USBError as err:
+                    # Most likely a stale handle after suspend/resume or a USB
+                    # reset. Drop it so the next attempt looks the device up
+                    # again.
+                    self.release_device()
+                    if attempt == 1:
+                        log.warning(
+                            "USB transfer failed (%s), re-acquiring device", err
+                        )
+                        continue
+                    log.error(
+                        "USB transfer failed after re-acquiring device: %s", err
+                    )
+                    return False
+
+            return False
+        finally:
+            self.release_device()
